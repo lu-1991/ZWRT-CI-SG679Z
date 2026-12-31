@@ -13,6 +13,13 @@ patches/target/linux/zte/patches-7.3/0999-my-fix.patch
 
 ## 当前包含的覆盖文件
 
+### `target/linux/zte/`（SG679Z 机型适配，drop-in）
+
+上游 `fxfall/ZWRT` 没有 STAR SG679Z，靠两份按相对路径注入的文件新增机型，无需改动上游源码树（上游 DTS Makefile 与 `image/Makefile` 均以 wildcard 自动拾取）：
+
+- `files/arch/arm64/boot/dts/zte/zx279133-star-sg679z.dts`：SG679Z 的 Linux DTS，沿用 SG651H 式原厂分区（12 MiB FIT kernel @ 0x200000、224 MiB 拼接 UBI 绕过只读 parameter tags@0xa700000），同时声明 `&nand` 并口（boot-mode=1，主路径）与 `&spifc`（boot-mode=3）两份同源分区；11 个 LED、3 个按键、RTL8226@MDIO1、GN28L95 BOSA 均已按原厂 `stock_fdt.dts` 与 ZWRT U-Boot `sg679z.h` 核对。
+- `image/boards/community/star_sg679z.mk`：`Device/star_sg679z`，继承 `Device/zte-xgpon-onu-nand-ubi`，`KERNEL_SIZE := 12288k`，`DEVICE_DTS := zx279133-star-sg679z`。
+
 ### `package/utils/fwupdate/files/`
 
 固件更新（fwupdate）插件的定制覆盖文件，仅在编译时 `fwupdate=true` 时才会生效，默认不参与编译：

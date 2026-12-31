@@ -48,6 +48,7 @@ on:
           - skyworth_sk-d847n
           - skyworth_sk-d849l
           - star_sg651h
+          - star_sg679z
           - star_sg659hz
           - zte_f7015mv3
           - zte_f7615mv3
@@ -73,6 +74,11 @@ on:
         type: boolean
       sel_star_sg350h:
         description: "☑ STAR SG350H"
+        required: false
+        default: false
+        type: boolean
+      sel_star_sg679z:
+        description: "☑ STAR SG679Z"
         required: false
         default: false
         type: boolean
@@ -140,7 +146,7 @@ on:
       upstream_ref:
         description: "上游分支"
         required: false
-        default: nnp
+        default: master
         type: choice
         options:
           - master
@@ -244,6 +250,7 @@ jobs:
             {"key":"skyworth_sk-d847n","name":"Skyworth SK-D847N","profile":"skyworth_sk-d847n"},
             {"key":"skyworth_sk-d849l","name":"Skyworth SK-D849L","profile":"skyworth_sk-d849l"},
             {"key":"star_sg651h","name":"STAR SG651H","profile":"star_sg651h"},
+            {"key":"star_sg679z","name":"STAR SG679Z","profile":"star_sg679z"},
             {"key":"star_sg659hz","name":"STAR SG659HZ","profile":"star_sg659hz"},
             {"key":"zte_f7015mv3","name":"ZTE ZXHN F7015MV3","profile":"zte_f7015mv3"},
             {"key":"zte_f7615mv3","name":"ZTE ZXHN F7615MV3","profile":"zte_f7615mv3"},
@@ -305,7 +312,7 @@ jobs:
         run: |
           set -euo pipefail
           REF="${UPSTREAM_REF_INPUT}"
-          if [ -z "$REF" ] || [ "$REF" = "auto" ]; then REF="next"; fi
+          if [ -z "$REF" ] || [ "$REF" = "auto" ]; then REF="master"; fi
           echo "UPSTREAM_REF=${REF}" >> "$GITHUB_ENV"
           echo "BUILD_SCOPE=${{ inputs.scope || 'firmware' }}" >> "$GITHUB_ENV"
           echo "源码: ${REPO_URL} @ ${REF}"
