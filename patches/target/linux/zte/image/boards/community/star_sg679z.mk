@@ -11,7 +11,9 @@
 # parameter-tags partition (0x0a700000).  Both &nand (boot-mode=1) and
 # &spifc (boot-mode=3) partition twins are declared in the DTS.
 # 1x 2.5G Realtek RTL8226 (MDIO1 PHY1) + 3x 1G internal GE PHYs,
-# GN28L95 optical BOSA.  No Wi-Fi package is added (no verified caldata).
+# GN28L95 optical BOSA, MediaTek MT7916 Wi-Fi 6 DBDC (dual PCIe + 32 MiB
+# WOE @ 0x93000000, factory EEPROM in read-only "wlan" 3 MiB partition).
+# Wi-Fi driver/caldata packages mirror star_sg659hz (same MT7916 radio).
 
 define Device/star_sg679z
   $(Device/zte-xgpon-onu-nand-ubi)
@@ -19,6 +21,14 @@ define Device/star_sg679z
   DEVICE_MODEL := SG679Z
   DEVICE_DTS := zx279133-star-sg679z
   KERNEL_SIZE := 12288k
+  DEVICE_PACKAGES += \
+	kmod-mt7915e \
+	kmod-mt7916-firmware \
+	kmod-zte-nnp-wed \
+	zte-nnp-wed-diag \
+	wpad-openssl \
+	zte-wlan-caldata \
+	$(ZTE_WIFI_MESH_PACKAGES)
   SUPPORTED_DEVICES += star,sg679z
 endef
 TARGET_DEVICES += star_sg679z

@@ -15,6 +15,9 @@
  *    verified with `zwrtkey watch`)
  *  - 1x 2.5GbE Realtek RTL8226 @ MDIO1 addr 1 (C45)
  *  - GN28L95 BOSA: txp = gpio0.9, opsd = gpio2.1
+ *  - MediaTek MT7916 Wi-Fi 6 DBDC (dual PCIe0/PCIe1 functions
+ *    0x14c3:790a + 0x14c3:7906, 32 MiB WOE window @ 0x93000000;
+ *    factory calibration in read-only "wlan" partition), same as SG659HZ
  *  - OEM bdinfo contract (id 0x80003, "SG659", "V1.0")
  */
 
@@ -151,6 +154,14 @@
 			gpios = <&gpio1 6 GPIO_ACTIVE_LOW>;
 			linux,code = <KEY_RFKILL>;
 			debounce-interval = <60>;
+		};
+	};
+
+	reserved-memory {
+		/* 32 MiB Wi-Fi WOE window; se_ddr stays at 0x91000000 (dtsi). */
+		woe_ddr_reserved: buffer@93000000 {
+			reg = <0x0 0x93000000 0x0 0x02000000>;
+			no-map;
 		};
 	};
 
@@ -411,4 +422,28 @@
 /* Keep usb2 disabled until live hardware confirms a second physical USB port. */
 &usb2 {
 	status = "disabled";
+};
+
+/* MediaTek MT7916 Wi-Fi 6 DBDC on dual PCIe functions (same as SG659HZ). */
+&msi0 {
+	status = "okay";
+};
+
+&pcie0 {
+	zte,mt7916-disable-intx;
+	status = "okay";
+};
+
+&msi1 {
+	status = "okay";
+};
+
+&pcie1 {
+	zte,mt7916-disable-intx;
+	status = "okay";
+};
+
+&woe {
+	memory-region = <&woe_ddr_reserved>;
+	status = "okay";
 };
