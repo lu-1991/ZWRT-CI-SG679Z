@@ -15,12 +15,17 @@
 # GN28L95 optical BOSA, MediaTek MT7916 Wi-Fi 6 DBDC (dual PCIe + 32 MiB
 # WOE @ 0x93000000, factory EEPROM in read-only "wlan" 3 MiB partition).
 # Wi-Fi driver/caldata packages mirror star_sg659hz (same MT7916 radio).
+#
+# The ZWPT kernel slot is only 6 MiB: the default gzip FIT (~7413 KiB) exceeds
+# KERNEL_SIZE and aborts sysupgrade.bin packaging.  Follow star_sg659hz and use
+# lzma FIT (ZWRT U-Boot stage_kernel_safe() supports both gzip and lzma).
 
 define Device/star_sg679z
   $(Device/zte-xgpon-onu-nand-ubi)
   DEVICE_VENDOR := STAR
   DEVICE_MODEL := SG679Z
   DEVICE_DTS := zx279133-star-sg679z
+  KERNEL = kernel-bin | lzma | fit lzma $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb
   KERNEL_SIZE := 6144k
   DEVICE_PACKAGES += \
 	kmod-mt7915e \
