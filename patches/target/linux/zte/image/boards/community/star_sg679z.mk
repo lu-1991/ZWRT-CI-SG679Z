@@ -4,12 +4,13 @@
 # (Spansion 01:da:00:95:46, boot-mode=1), 512 MiB DDR.  OEM DTB reports
 # "SG659 V1.0" / board_info_id 0x80003.
 #
-# Persistent nand-ubi layout (inherits Device/zte-xgpon-onu-nand-ubi):
-# 12 MiB FIT kernel slot reclaiming OEM kernel0+kernel1 @ 0x00200000 while
-# preserving OEM usercfg (9 MiB RO @ 0x00e00000), others and wlan (RO);
-# 224 MiB shared dynamic UBI concatenated around the read-only OEM
-# parameter-tags partition (0x0a700000).  Both &nand (boot-mode=1) and
-# &spifc (boot-mode=3) partition twins are declared in the DTS.
+# Persistent layout follows the ZWRT U-Boot ZWPT contract (sg679z.h), which
+# the WebUI recovery /flash-combo actually flashes to: kernel 6 MiB FIT
+# @ 0x00200000 (kernel1 6 MiB spare), usercfg 9 MiB RO, rootfs 54 MiB UBI
+# @ 0x01b00000 (SquashFS wrapped as rootfs volume), rootfs1 54 MiB spare;
+# parameter tags / wlan / framework0+1 / GN25L95_datas stay read-only.
+# Both &nand (boot-mode=1) and &spifc (boot-mode=3) partition twins are
+# declared in the DTS.
 # 1x 2.5G Realtek RTL8226 (MDIO1 PHY1) + 3x 1G internal GE PHYs,
 # GN28L95 optical BOSA, MediaTek MT7916 Wi-Fi 6 DBDC (dual PCIe + 32 MiB
 # WOE @ 0x93000000, factory EEPROM in read-only "wlan" 3 MiB partition).
@@ -20,7 +21,7 @@ define Device/star_sg679z
   DEVICE_VENDOR := STAR
   DEVICE_MODEL := SG679Z
   DEVICE_DTS := zx279133-star-sg679z
-  KERNEL_SIZE := 12288k
+  KERNEL_SIZE := 6144k
   DEVICE_PACKAGES += \
 	kmod-mt7915e \
 	kmod-mt7916-firmware \
