@@ -11,6 +11,8 @@
 #  - The 6 MiB kernel slot requires lzma FIT (gzip FIT does not fit);
 #    KERNEL_SIZE = 6144k keeps the FIT under the partition budget.
 #  - Wi-Fi driver/caldata packages mirror star_sg679z / star_sg659hz.
+#  - FTTR is stock hardware (OEM olt_bob_type=0xf, br_fttr, UX3326 BoB);
+#    bundle kmod-zte-zx279201 + zte-fttrd + luci-app-zte-fttr by default.
 
 define Device/ruijie_fg659z
   $(Device/zte-xgpon-onu-nand-ubi)
@@ -26,6 +28,10 @@ define Device/ruijie_fg659z
 	zte-nnp-wed-diag \
 	wpad-openssl \
 	zte-wlan-caldata \
+	kmod-zte-zx279201 \
+	zte-fttrd \
+	luci-app-zte-fttr \
+	luci-i18n-zte-fttr-zh-cn \
 	$(ZTE_WIFI_MESH_PACKAGES)
   SUPPORTED_DEVICES += ruijie,fg659z
 endef
