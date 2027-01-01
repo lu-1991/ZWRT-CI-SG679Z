@@ -10,13 +10,21 @@
  *  - Flash: 256 MiB Kioxia/Toshiba Denali parallel NAND (98:da:90:15,
  *    2K+64B OOB, 4-bit/512B ECC, tail_bbt=1); boot-mode=1 primary &nand,
  *    plus an identical &spifc partition twin for boot-mode=3 hardware.
- *  - Ethernet: 1x 2.5GbE Motorcomm YT8821C @ MDIO1 addr 5 + ZX279201A
- *    detected at runtime (CONFIG_ZTE_ZX27913X_LAN1_2G5), 3x 1GbE internal
- *    GE PHYs @ MDIO0 0xb..0xd.  OEM outerphy-reset-gpio = gpio0.13 (flag 0);
- *    polarity is not yet confirmed on hardware, so no reset-gpios is driven
- *    here (same policy as BOARD_PHY_RST_REL_ONLY=1 in fg659z.h).
+ *  - Ethernet: 1x 2.5GbE Motorcomm YT8821C @ MDIO1 addr 5 owned by the
+ *    ZX279201A companion switch on SSP0 (OEM zx279201-reset-gpio =
+ *    gpio1.6 active-low), 3x 1GbE internal GE PHYs @ MDIO0 0xb..0xd.
+ *    OEM outerphy-reset-gpio = gpio0.13 (flag 0); polarity is not yet
+ *    confirmed on hardware, so no reset-gpios is driven here (same policy
+ *    as BOARD_PHY_RST_REL_ONLY=1 in fg659z.h).
  *  - PON: GN28L95 BOSA, OEM opsd-gpio = gpio2.1 (flag 0, active-low per
  *    SG651H/SG350H driver convention); no txp-gpio in the OEM DTB.
+ *  - FTTR: ZX279201A companion GPON mini-OLT + UX3326 BoB.  OEM FDT puts
+ *    UX3326 on hardware i2c1 (p0-8/p0-9) and defines olt_bob_type / hol_desc;
+ *    TTL log confirms br_fttr.  Following the upstream G7716V6 template,
+ *    p0-8/p0-9 are released from PWM and driven as a bit-banged i2c-gpio
+ *    "fttr_i2c" so zte-fttrd can resolve its phandle via zte,fttr-i2c.
+ *    zte,miniolt-enable + zte,companion-miniolt/fttr expose mini-olt
+ *    (0x0701 OMCI) and fttr0 (0x0702 UNI56).
  *  - Wi-Fi: MediaTek MT7916 + MT7976DN Wi-Fi 6 DBDC (dual PCIe0/PCIe1,
  *    32 MiB WOE window @ 0x93000000, factory EEPROM in read-only "wlan").
  *  - USB: both xHCI controllers enabled (OEM DTB marks both "okay"); usb1 LED.
@@ -42,6 +50,7 @@
 
 /dts-v1/;
 
+#include <dt-bindings/gpio/gpio.h>
 #include <dt-bindings/input/input.h>
 #include <dt-bindings/leds/common.h>
 
@@ -56,6 +65,23 @@
 		led-failsafe = &led_power;
 		led-running = &led_power;
 		led-upgrade = &led_power;
+	};
+
+	cpus {
+		/*
+		 * Keep the bootloader's CPU clock/supply and release p0-8/p0-9
+		 * from PWM1 (OEM vcc0v8_a53 regulator) for fttr_i2c, exactly
+		 * like upstream zx279133-zte-g7716v6.dts.
+		 */
+		cpu@0 {
+			/delete-property/ cpu-supply;
+			/delete-property/ operating-points-v2;
+		};
+
+		cpu@1 {
+			/delete-property/ cpu-supply;
+			/delete-property/ operating-points-v2;
+		};
 	};
 
 	/* Front-panel LEDs from OEM /soc/leds, all active-low. */
@@ -149,6 +175,7 @@
 			default-state = "off";
 		};
 
+		/* OEM led_pon_olt_g: downstream FTTR / mini-OLT PON indicator. */
 		led-pon-olt-g {
 			function = "pon_olt_g";
 			color = <LED_COLOR_ID_GREEN>;
@@ -181,6 +208,25 @@
 			linux,code = <KEY_WLAN>;
 			debounce-interval = <60>;
 		};
+	};
+
+	/*
+	 * Downstream FTTR mini-OLT UX3326 BoB I2C bus on p0-8 (gpio0.9 SCL) /
+	 * p0-9 (gpio0.10 SDA).  OEM FDT uses hardware i2c1 on the same pads;
+	 * ZWRT follows G7716V6 and drives them bit-banged so zte-fttrd can
+	 * resolve the bus from zte,fttr-i2c phandle without an in-kernel 0x60
+	 * client holding the bus.  Node name intentionally omits "pon" so
+	 * zte_find_pon_i2c_bus() never confuses UX3326 with GN28L95.
+	 */
+	fttr_i2c: i2c-fttr-bob {
+		compatible = "i2c-gpio";
+		sda-gpios = <&gpio0 10 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
+		scl-gpios = <&gpio0 9 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
+		i2c-gpio,delay-us = <2>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&fttr_i2c_pins>;
 	};
 
 	reserved-memory {
@@ -254,7 +300,8 @@
 	pinctrl-0 = <&mdio1_pins>;
 	status = "okay";
 
-	/* ZWRT-PROBE confirmed YT8821C @ MDIO1 addr 5 (id 0x4f51ea19). */
+	/* ZWRT-PROBE confirmed YT8821C @ MDIO1 addr 5 (id 0x4f51ea19);
+	 * owned by the ZX279201A companion XMAC3 via zx279201 port@3. */
 	yt8821: ethernet-phy@5 {
 		compatible = "ethernet-phy-ieee802.3-c22";
 		reg = <5>;
@@ -272,11 +319,120 @@
 	};
 };
 
+/* Release p0-8/p0-9 from PWM1 / hardware I2C1 for the FTTR UX3326 bus. */
+/delete-node/ &cpu_opp_table;
+/delete-node/ &cpu_regulator;
+
+&pinctrl {
+	fttr_i2c_pins: fttr-i2c-pins {
+		pins = "p0-8", "p0-9";
+		function = "gpio";
+	};
+};
+
+&pwm_pins {
+	pins = "p0-13";
+};
+
+&pwm {
+	status = "disabled";
+};
+
+&i2c1 {
+	status = "disabled";
+};
+
+/* Release p1-1; SSP0 reaches ZX279201A on CS0 over the other four lines. */
+&ssp0_pins {
+	pins = "p1-0", "p1-2", "p1-3", "p1-4";
+};
+
+&ssp0 {
+	zte,frame-format = <2>;
+	status = "okay";
+
+	zx279201: ethernet-switch@0 {
+		compatible = "zte,zx279201";
+		reg = <0>;
+		spi-max-frequency = <500000>;
+		phy-handle = <&yt8821>;
+		gpio-controller;
+		#gpio-cells = <2>;
+		zte,miniolt-enable;
+		zte,fttr-i2c = <&fttr_i2c>;
+		/*
+		 * No ux3326-reset-gpios / zte,fttr-bob yet: OEM FDT resets the
+		 * companion from SoC gpio1.6 (declared on &nppt below), while
+		 * ZX279201 GPIO6 role (upstream BOSA vs UX3326) and the exact
+		 * BoB calibration file (bob_ux3326.bin vs bob_ux3326s.bin) still
+		 * need on-hardware confirmation.  zte-fttrd defaults to "ux3326".
+		 */
+
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			/* XMAC0: CPU-facing 10GBASE-R conduit to SoC XMAC0 (eth0). */
+			port@0 {
+				reg = <0>;
+				phy-mode = "10gbase-r";
+				fixed-link {
+					speed = <10000>;
+					full-duplex;
+				};
+			};
+
+			/* XMAC2: downstream FTTR mini-OLT internal PON channel. */
+			port@2 {
+				reg = <2>;
+				phy-mode = "10gbase-r";
+				status = "disabled";
+			};
+
+			/* XMAC3: 2.5G YT8821C user port (lan1). */
+			zx201_lan: port@3 {
+				reg = <3>;
+				label = "lan1";
+				phy-mode = "2500base-x";
+				phy-handle = <&yt8821>;
+			};
+		};
+	};
+};
+
+/*
+ * Architecture B (ZX279201 companion switch), same as G7716V6:
+ *  - SoC XMAC0/XPCS0/uni_serdes links to ZX279201 over 10GBASE-R with the
+ *    0x0703 companion tag (UNI57); YT8821C is exposed as lan1 via
+ *    zte,companion-lan, while eth0 stays the internal conduit.
+ *  - zte,companion-miniolt (0x0701 OMCI) and zte,companion-fttr
+ *    (0x0702 fttr0 / UNI56) create the downstream netdevs consumed by
+ *    zte-fttrd / luci-app-zte-fttr.
+ *  - OEM zx279201-reset-gpio = <0x12 0x6 0x1> -> gpio1.6 active-low.
+ */
 &nppt {
-	label = "lan1";
-	/* SGMII lets YT8821C auto-negotiate 10/100/1000/2500BASE-X. */
-	phy-mode = "sgmii";
-	phy-handle = <&yt8821>;
+	label = "eth0";
+	zte,direct-multi-port;
+	zte,primary-xmac = <0>;
+	zte,primary-hw-port = <5>;
+	zte,companion-port;
+	zte,companion-lan = <&zx201_lan>;
+	zte,companion-miniolt;
+	zte,companion-fttr;
+	chip201-reset-gpios = <&gpio1 6 GPIO_ACTIVE_LOW>;
+	memory-region = <&bmu_reserved>, <&se_hash_reserved>, <&idm_reserved>;
+	memory-region-names = "bmu", "se-hash", "idm";
+	phy-mode = "10gbase-r";
+	pcs-handle = <&xpcs0>;
+	phys = <&uni_serdes 0>;
+	phy-names = "serdes";
+	status = "okay";
+
+	fixed-link {
+		speed = <10000>;
+		full-duplex;
+		asym-pause;
+	};
 };
 
 &direct_ge_ports {
