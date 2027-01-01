@@ -1,0 +1,488 @@
+// SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+/*
+ * Device Tree for Ruijie FG659Z (ZX279133 XG-PON ONU).
+ *
+ * Board facts cross-checked against the OEM stock DTB (FG739 V1.0,
+ * board_info_id 0x80005, extracted from mtd3_kernel0.bin @ 0x58ae6c),
+ * the live ZWRT-PROBE output (zwrtnand/zwrtprobe/zwrtkey) and the
+ * ZWRT U-Boot ZWPT contract (fg659z.h) that /flash-combo actually writes:
+ *  - SoC: ZX279133 (dual Cortex-A53), 512 MiB DDR @ 0x80000000.
+ *  - Flash: 256 MiB Kioxia/Toshiba Denali parallel NAND (98:da:90:15,
+ *    2K+64B OOB, 4-bit/512B ECC, tail_bbt=1); boot-mode=1 primary &nand,
+ *    plus an identical &spifc partition twin for boot-mode=3 hardware.
+ *  - Ethernet: 1x 2.5GbE Motorcomm YT8821C @ MDIO1 addr 5 + ZX279201A
+ *    detected at runtime (CONFIG_ZTE_ZX27913X_LAN1_2G5), 3x 1GbE internal
+ *    GE PHYs @ MDIO0 0xb..0xd.  OEM outerphy-reset-gpio = gpio0.13 (flag 0);
+ *    polarity is not yet confirmed on hardware, so no reset-gpios is driven
+ *    here (same policy as BOARD_PHY_RST_REL_ONLY=1 in fg659z.h).
+ *  - PON: GN28L95 BOSA, OEM opsd-gpio = gpio2.1 (flag 0, active-low per
+ *    SG651H/SG350H driver convention); no txp-gpio in the OEM DTB.
+ *  - Wi-Fi: MediaTek MT7916 + MT7976DN Wi-Fi 6 DBDC (dual PCIe0/PCIe1,
+ *    32 MiB WOE window @ 0x93000000, factory EEPROM in read-only "wlan").
+ *  - USB: both xHCI controllers enabled (OEM DTB marks both "okay"); usb1 LED.
+ *  - Panel: 13 active-low GPIO LEDs and 3 active-low keys from OEM DTB.
+ *    ZX279133 GPIO banks have 16 lines each (ngpios = <16>):
+ *    global_gpio = bank * 16 + line.
+ *
+ * Flash layout matches fg659z.h ZWPT 1:1, with ubiconcat0/1/2 concatenated
+ * by "mtd-concat" into the shared 230 MiB "ubi" MTD (linux,ubi) holding
+ * ubi0:rootfs + ubi0:rootfs_data, matching the ZWRT U-Boot
+ * flash_job_start_combo() has_concat branch:
+ *   0x00000000 boot             2 MiB RO
+ *   0x00200000 kernel           6 MiB   raw LZMA FIT
+ *   0x00800000 ubiconcat0       6 MiB   (OEM kernel1/B slot)
+ *   0x00e00000 usercfg          9 MiB RO
+ *   0x01700000 others           1 MiB RO
+ *   0x01800000 wlan             3 MiB RO
+ *   0x01b00000 ubiconcat1     140 MiB   (OEM rootfs0/1 + framework0/1)
+ *   0x0a700000 parameter tags   3 MiB RO
+ *   0x0aa00000 ubiconcat2      84 MiB   (OEM apps + fpga)
+ *   0x0fe00000 GN25L95_datas    2 MiB RO
+ */
+
+/dts-v1/;
+
+#include <dt-bindings/input/input.h>
+#include <dt-bindings/leds/common.h>
+
+#include "zx279133-xgpon-onu.dtsi"
+
+/ {
+	model = "Ruijie FG659Z";
+	compatible = "ruijie,fg659z", "zte,fg659z", "zte,zx279133";
+
+	aliases {
+		led-boot = &led_power;
+		led-failsafe = &led_power;
+		led-running = &led_power;
+		led-upgrade = &led_power;
+	};
+
+	/* Front-panel LEDs from OEM /soc/leds, all active-low. */
+	leds {
+		compatible = "gpio-leds";
+
+		led_power: led-power {
+			function = LED_FUNCTION_POWER;
+			color = <LED_COLOR_ID_GREEN>;
+			gpios = <&gpio1 4 GPIO_ACTIVE_LOW>;
+			default-state = "on";
+			retain-state-shutdown;
+		};
+
+		led-pon {
+			function = "pon";
+			color = <LED_COLOR_ID_GREEN>;
+			gpios = <&gpio3 15 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+
+		led-los {
+			function = "los";
+			color = <LED_COLOR_ID_RED>;
+			gpios = <&gpio2 2 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+
+		led-net {
+			function = "net";
+			color = <LED_COLOR_ID_GREEN>;
+			gpios = <&gpio1 12 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+
+		led-wlan {
+			function = LED_FUNCTION_WLAN;
+			color = <LED_COLOR_ID_GREEN>;
+			gpios = <&gpio4 1 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+
+		led-wps {
+			function = "wps";
+			color = <LED_COLOR_ID_GREEN>;
+			gpios = <&gpio1 0 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+
+		led-usb1 {
+			function = "usb1";
+			color = <LED_COLOR_ID_GREEN>;
+			gpios = <&gpio2 6 GPIO_ACTIVE_LOW>;
+			linux,default-trigger = "usbport";
+			trigger-sources = <&usb3_port1>;
+			default-state = "off";
+		};
+
+		led-phone1 {
+			function = "phone";
+			color = <LED_COLOR_ID_GREEN>;
+			gpios = <&gpio1 5 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+
+		led-lan1 {
+			function = "lan1";
+			color = <LED_COLOR_ID_GREEN>;
+			gpios = <&gpio4 2 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+
+		led-lan2 {
+			function = "lan2";
+			color = <LED_COLOR_ID_GREEN>;
+			gpios = <&gpio4 3 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+
+		led-lan3 {
+			function = "lan3";
+			color = <LED_COLOR_ID_GREEN>;
+			gpios = <&gpio4 4 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+
+		led-lan4 {
+			function = "lan4";
+			color = <LED_COLOR_ID_GREEN>;
+			gpios = <&gpio4 5 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+
+		led-pon-olt-g {
+			function = "pon_olt_g";
+			color = <LED_COLOR_ID_GREEN>;
+			gpios = <&gpio1 9 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+	};
+
+	/* From OEM /soc/keys: reset=gpio0.0, wps=gpio1.7, wlan=gpio2.3. */
+	keys {
+		compatible = "gpio-keys";
+
+		button-reset {
+			label = "reset";
+			gpios = <&gpio0 0 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_RESTART>;
+			debounce-interval = <60>;
+		};
+
+		button-wps {
+			label = "wps";
+			gpios = <&gpio1 7 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_WPS_BUTTON>;
+			debounce-interval = <60>;
+		};
+
+		button-wlan {
+			label = "wlan";
+			gpios = <&gpio2 3 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_WLAN>;
+			debounce-interval = <60>;
+		};
+	};
+
+	reserved-memory {
+		/* 32 MiB Wi-Fi WOE window; same as SG659HZ / SG679Z. */
+		woe_ddr_reserved: buffer@93000000 {
+			reg = <0x0 0x93000000 0x0 0x02000000>;
+			no-map;
+		};
+	};
+
+	soc {
+		/* Preserve OEM U-Boot bdinfo contract (id 0x80005, "FG739", "V1.0"). */
+		bdinfo@0 {
+			compatible = "zxic,zx279133-board", "zxic,zx-board";
+			board_info_id = <0x80005>;
+			board_info_name = "FG739", "V1.0";
+			outerphy_desc_name = "", "phy_YT8821", "";
+			outerphy_desc_mode = <0x0 0x5 0x0>;
+		};
+	};
+
+	/*
+	 * Boot-mode gated concat of the reclaimed NAND spans into the shared
+	 * "ubi" MTD (linux,ubi: ubi0:rootfs + ubi0:rootfs_data):
+	 *   ubiconcat0  @0x00800000   6 MiB
+	 *   ubiconcat1  @0x01b00000 140 MiB
+	 *   ubiconcat2  @0x0aa00000  84 MiB
+	 *   total       0x0e600000 = 230 MiB
+	 */
+	ubi-concat-nand {
+		compatible = "mtd-concat";
+		zte,boot-mode-mask = <0x3>;
+		zte,boot-mode-match = <0x1>;
+		devices = <&nand_ubiconcat0 &nand_ubiconcat1 &nand_ubiconcat2>;
+
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			partition@0 {
+				compatible = "linux,ubi";
+				label = "ubi";
+				reg = <0x00000000 0x0e600000>;
+			};
+		};
+	};
+
+	ubi-concat-spi {
+		compatible = "mtd-concat";
+		zte,boot-mode-mask = <0x3>;
+		zte,boot-mode-match = <0x3>;
+		devices = <&spi_ubiconcat0 &spi_ubiconcat1 &spi_ubiconcat2>;
+
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			partition@0 {
+				compatible = "linux,ubi";
+				label = "ubi";
+				reg = <0x00000000 0x0e600000>;
+			};
+		};
+	};
+};
+
+&mdio1 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&mdio1_pins>;
+	status = "okay";
+
+	/* ZWRT-PROBE confirmed YT8821C @ MDIO1 addr 5 (id 0x4f51ea19). */
+	yt8821: ethernet-phy@5 {
+		compatible = "ethernet-phy-ieee802.3-c22";
+		reg = <5>;
+
+		leds {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			led@0 {
+				reg = <0>;
+				color = <LED_COLOR_ID_GREEN>;
+				function = "lan1";
+			};
+		};
+	};
+};
+
+&nppt {
+	label = "lan1";
+	/* SGMII lets YT8821C auto-negotiate 10/100/1000/2500BASE-X. */
+	phy-mode = "sgmii";
+	phy-handle = <&yt8821>;
+};
+
+&direct_ge_ports {
+	port@1 {
+		label = "lan2";
+	};
+
+	port@2 {
+		label = "lan3";
+	};
+
+	port@3 {
+		label = "lan4";
+	};
+};
+
+&pon_port {
+	/* OEM pon_plat.opsd-gpio = gpio2.1 flag 0 (driver-specific; low = RX). */
+	opsd-gpios = <&gpio2 1 GPIO_ACTIVE_LOW>;
+};
+
+/*
+ * Parallel Denali NAND (boot-mode strap 1, 98:da:90:15, tail_bbt=1).
+ * Partition names/offsets match fg659z.h BOARD_USER_PART_ITEMS /
+ * BOARD_RO_PART_ITEMS so the ZWRT U-Boot /flash-combo target is 1:1.
+ */
+&nand {
+	zte,boot-mode-mask = <0x3>;
+	zte,boot-mode-match = <0x1>;
+	status = "okay";
+
+	nand@0 {
+		reg = <0>;
+		/* Omit nand-ecc-strength so Denali auto-matches 4-bit/8-bit ECC. */
+		nand-ecc-step-size = <512>;
+
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			partition@0 {
+				label = "boot";
+				reg = <0x00000000 0x00200000>;
+				read-only;
+			};
+
+			partition@200000 {
+				label = "kernel";
+				reg = <0x00200000 0x00600000>;
+			};
+
+			nand_ubiconcat0: partition@800000 {
+				label = "ubiconcat0";
+				reg = <0x00800000 0x00600000>;
+			};
+
+			partition@e00000 {
+				label = "usercfg";
+				reg = <0x00e00000 0x00900000>;
+				read-only;
+			};
+
+			partition@1700000 {
+				label = "others";
+				reg = <0x01700000 0x00100000>;
+				read-only;
+			};
+
+			partition@1800000 {
+				label = "wlan";
+				reg = <0x01800000 0x00300000>;
+				read-only;
+			};
+
+			nand_ubiconcat1: partition@1b00000 {
+				label = "ubiconcat1";
+				reg = <0x01b00000 0x08c00000>;
+			};
+
+			partition@a700000 {
+				label = "parameter tags";
+				reg = <0x0a700000 0x00300000>;
+				read-only;
+			};
+
+			nand_ubiconcat2: partition@aa00000 {
+				label = "ubiconcat2";
+				reg = <0x0aa00000 0x05400000>;
+			};
+
+			partition@fe00000 {
+				label = "GN25L95_datas";
+				reg = <0x0fe00000 0x00200000>;
+				read-only;
+			};
+		};
+	};
+};
+
+/* SPI-NAND variant (boot-mode=3) with the same partition twin. */
+&spifc {
+	pinctrl-names = "active";
+	pinctrl-0 = <&spifc_pins>;
+	zte,boot-mode-mask = <0x3>;
+	zte,boot-mode-match = <0x3>;
+	spi-max-frequency = <50000000>;
+	status = "okay";
+
+	flash@0 {
+		compatible = "spi-nand";
+		reg = <0>;
+		partitions-only;
+		spi-max-frequency = <50000000>;
+		spi-tx-bus-width = <1>;
+		spi-rx-bus-width = <1>;
+
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			partition@0 {
+				label = "boot";
+				reg = <0x00000000 0x00200000>;
+				read-only;
+			};
+
+			partition@200000 {
+				label = "kernel";
+				reg = <0x00200000 0x00600000>;
+			};
+
+			spi_ubiconcat0: partition@800000 {
+				label = "ubiconcat0";
+				reg = <0x00800000 0x00600000>;
+			};
+
+			partition@e00000 {
+				label = "usercfg";
+				reg = <0x00e00000 0x00900000>;
+				read-only;
+			};
+
+			partition@1700000 {
+				label = "others";
+				reg = <0x01700000 0x00100000>;
+				read-only;
+			};
+
+			partition@1800000 {
+				label = "wlan";
+				reg = <0x01800000 0x00300000>;
+				read-only;
+			};
+
+			spi_ubiconcat1: partition@1b00000 {
+				label = "ubiconcat1";
+				reg = <0x01b00000 0x08c00000>;
+			};
+
+			partition@a700000 {
+				label = "parameter tags";
+				reg = <0x0a700000 0x00300000>;
+				read-only;
+			};
+
+			spi_ubiconcat2: partition@aa00000 {
+				label = "ubiconcat2";
+				reg = <0x0aa00000 0x05400000>;
+			};
+
+			partition@fe00000 {
+				label = "GN25L95_datas";
+				reg = <0x0fe00000 0x00200000>;
+				read-only;
+			};
+		};
+	};
+};
+
+/* OEM DTB has both xHCI controllers enabled. */
+&usb2 {
+	status = "okay";
+};
+
+/* MediaTek MT7916 Wi-Fi 6 DBDC on dual PCIe functions (same as SG659HZ). */
+&msi0 {
+	status = "okay";
+};
+
+&pcie0 {
+	zte,mt7916-disable-intx;
+	status = "okay";
+};
+
+&msi1 {
+	status = "okay";
+};
+
+&pcie1 {
+	zte,mt7916-disable-intx;
+	status = "okay";
+};
+
+&woe {
+	memory-region = <&woe_ddr_reserved>;
+	status = "okay";
+};

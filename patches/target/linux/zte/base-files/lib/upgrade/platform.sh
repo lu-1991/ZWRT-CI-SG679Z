@@ -1037,6 +1037,7 @@ zte_dual_ubi_do_upgrade() {
 }
 
 # SG679Z (ZWRT U-Boot ZWPT layout): raw 6 MiB FIT "kernel" MTD + 230 MiB
+# Shared handler for SG679Z / FG659Z (SG659HZ-style 230 MiB concat UBI):
 # "ubi" MTD concatenated from ubiconcat0/1/2 (compatible = "linux,ubi"),
 # with no dedicated "rootfs_data" MTD.  The sysupgrade-tar carries a pure
 # LZMA FIT "kernel" and a SquashFS "root" ("hsqs"): flash the FIT raw to
@@ -1047,14 +1048,14 @@ zte_sg679z_check_image() {
 	local kmtd rmtd kpart_sz rpart_sz cmd board_dir kmagic rmagic ksz rsz
 
 	if zte_is_sr1010_vendor_pkg "$img"; then
-		v "refusing legacy 0x99999999 vendor image on SG679Z layout"
+		v "refusing legacy 0x99999999 vendor image on concat-UBI layout"
 		return 1
 	fi
 
 	kmtd="$(find_mtd_index kernel)"
 	rmtd="$(find_mtd_index ubi)"
 	if [ -z "$kmtd" ] || [ -z "$rmtd" ]; then
-		v "SG679Z kernel/ubi MTD partitions not found"
+		v "kernel/ubi MTD partitions not found"
 		return 1
 	fi
 	if ! zte_mtd_is_writeable "$kmtd" || ! zte_mtd_is_writeable "$rmtd"; then
@@ -1120,7 +1121,7 @@ zte_sg679z_do_upgrade() {
 	local ubidev rvol
 
 	zte_sg679z_check_image "$img" || {
-		v "SG679Z image verification failed; flash untouched"
+		v "concat-UBI image verification failed; flash untouched"
 		return 1
 	}
 
@@ -1747,7 +1748,7 @@ platform_check_image() {
 		zte,zx279133-sr1010-max)
 			zte_sr1010_max_check_image "$1"
 			;;
-		star,sg679z)
+		star,sg679z|ruijie,fg659z)
 			zte_sg679z_check_image "$1"
 			;;
 		*)
@@ -1847,7 +1848,7 @@ platform_do_upgrade() {
 		zte,zx279133-sr1010-max)
 			zte_sr1010_max_do_upgrade "$1"
 			;;
-		star,sg679z)
+		star,sg679z|ruijie,fg659z)
 			zte_sg679z_do_upgrade "$1"
 			;;
 		*)

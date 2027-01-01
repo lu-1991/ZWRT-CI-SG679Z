@@ -13,12 +13,15 @@ patches/target/linux/zte/patches-7.3/0999-my-fix.patch
 
 ## 当前包含的覆盖文件
 
-### `target/linux/zte/`（SG679Z 机型适配，drop-in）
+### `target/linux/zte/`（SG679Z / FG659Z 机型适配，drop-in）
 
-上游 `fxfall/ZWRT` 没有 STAR SG679Z，靠两份按相对路径注入的文件新增机型，无需改动上游源码树（上游 DTS Makefile 与 `image/Makefile` 均以 wildcard 自动拾取）：
+上游 `fxfall/ZWRT` 没有 STAR SG679Z 与 Ruijie FG659Z，靠按相对路径注入的文件新增机型，无需改动上游源码树（上游 DTS Makefile 与 `image/Makefile` 均以 wildcard 自动拾取）。两机统一采用 SG659HZ 式 230 MiB 共享 UBI：`ubiconcat0` 6 MiB @0x800000 + `ubiconcat1` 140 MiB @0x1b00000 + `ubiconcat2` 84 MiB @0xaa00000，经 `mtd-concat` 组成 `label="ubi"` / `compatible="linux,ubi"`（0x0e600000，内含 `rootfs` + `rootfs_data`），与 ZWRT U-Boot `sg679z.h` / `fg659z.h` 的 ZWPT 及 `/flash-combo` 的 `has_concat` 分支一一对应。
 
-- `files/arch/arm64/boot/dts/zte/zx279133-star-sg679z.dts`：SG679Z 的 Linux DTS，严格对齐 ZWRT U-Boot ZWPT 分区契约（kernel 6 MiB @ 0x200000 + kernel1 6 MiB 备槽、usercfg 9 MiB、rootfs 54 MiB UBI @ 0x1b00000 即恢复台 /flash-combo 的 UBI 落点、rootfs1 54 MiB 备槽；boot/parameter tags/wlan/framework0+1/GN25L95_datas 只读），同时声明 `&nand` 并口（boot-mode=1，主路径）与 `&spifc`（boot-mode=3）两份同源分区；11 个 LED、3 个按键、RTL8226@MDIO1、GN28L95 BOSA 均已按原厂 `stock_fdt.dts` 与 ZWRT U-Boot `sg679z.h` 核对；无线对标 SG659HZ，启用双 PCIe + MSI + WOE（32 MiB @ 0x93000000）挂 MT7916。
-- `image/boards/community/star_sg679z.mk`：`Device/star_sg679z`，继承 `Device/zte-xgpon-onu-nand-ubi`，`KERNEL_SIZE := 6144k`，`DEVICE_DTS := zx279133-star-sg679z`，追加 MT7916 无线与 `zte-wlan-caldata` 包（从只读 wlan 分区提取 EEPROM）。
+- `files/arch/arm64/boot/dts/zte/zx279133-star-sg679z.dts`：SG679Z Linux DTS；`&nand` 并口（boot-mode=1，主路径）与 `&spifc`（boot-mode=3）双同源分区；11 个 LED、3 个按键、RTL8226@MDIO1、GN28L95 BOSA 按原厂 `stock_fdt.dts` 与 `sg679z.h` 核对；双 PCIe + MSI + WOE（32 MiB @0x93000000）挂 MT7916。
+- `image/boards/community/star_sg679z.mk`：`Device/star_sg679z`，继承 `Device/zte-xgpon-onu-nand-ubi`，`KERNEL = kernel-bin | lzma | fit lzma ...`（6 MiB 槽需 LZMA FIT），`KERNEL_SIZE := 6144k`，追加 MT7916 无线与 `zte-wlan-caldata`。
+- `files/arch/arm64/boot/dts/zte/zx279133-ruijie-fg659z.dts`：FG659Z Linux DTS；按原厂 DTB（“FG739 V1.0”，id 0x80005）与 ZWRT-PROBE 核对：Denali 并口 NAND 98:da:90:15、YT8821C@MDIO1 addr5 + ZX279201A（运行时探测）、GN28L95 BOSA、13 个 LED、3 个按键（reset=gpio0.0 / wps=gpio1.7 / wlan=gpio2.3）、双 USB + 双 PCIe + WOE 挂 MT7916/MT7976DN。`outerphy-reset-gpio` 极性未实测，暂不主动拉复位。
+- `image/boards/community/ruijie_fg659z.mk`：`Device/ruijie_fg659z`，同样采用 LZMA FIT + `KERNEL_SIZE := 6144k` + `sysupgrade-tar | append-metadata`。
+- `base-files/lib/upgrade/platform.sh`：`star,sg679z|ruijie,fg659z` 共用 `zte_sg679z_check_image()` / `zte_sg679z_do_upgrade()`——校验 sysupgrade-tar 中裸 FIT kernel（`d00dfeed`）与 SquashFS root（`hsqs`），裸写 FIT 到 `kernel`，`ubiformat ubi` 后建 `rootfs` + `rootfs_data -m` 卷并流式写入 SquashFS，使 Web 后台与 sysupgrade 均可直接升级且配置持久保存。
 
 ### `package/utils/fwupdate/files/`
 

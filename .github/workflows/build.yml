@@ -50,6 +50,7 @@ on:
           - star_sg651h
           - star_sg679z
           - star_sg659hz
+          - ruijie_fg659z
           - zte_f7015mv3
           - zte_f7615mv3
           - zte_f7615mv30
@@ -79,6 +80,11 @@ on:
         type: boolean
       sel_star_sg679z:
         description: "☑ STAR SG679Z"
+        required: false
+        default: false
+        type: boolean
+      sel_ruijie_fg659z:
+        description: "☑ Ruijie FG659Z"
         required: false
         default: false
         type: boolean
@@ -252,6 +258,7 @@ jobs:
             {"key":"star_sg651h","name":"STAR SG651H","profile":"star_sg651h"},
             {"key":"star_sg679z","name":"STAR SG679Z","profile":"star_sg679z"},
             {"key":"star_sg659hz","name":"STAR SG659HZ","profile":"star_sg659hz"},
+            {"key":"ruijie_fg659z","name":"Ruijie FG659Z","profile":"ruijie_fg659z"},
             {"key":"zte_f7015mv3","name":"ZTE ZXHN F7015MV3","profile":"zte_f7015mv3"},
             {"key":"zte_f7615mv3","name":"ZTE ZXHN F7615MV3","profile":"zte_f7615mv3"},
             {"key":"zte_f7615mv30","name":"ZTE ZXHN F7615MV30","profile":"zte_f7615mv30"},

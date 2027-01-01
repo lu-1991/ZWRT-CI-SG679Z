@@ -27,6 +27,7 @@ case "${PROFILE:-}" in
   zte_zxslc-sr1010-max)  HOSTNAME_MODEL="SR1010-MAX" ;;
   star_sg350h)           HOSTNAME_MODEL="SG350H" ;;
   star_sg679z)           HOSTNAME_MODEL="SG679Z" ;;
+  ruijie_fg659z)         HOSTNAME_MODEL="FG659Z" ;;
   cmdc_hx5-9salite)      HOSTNAME_MODEL="HX5-9SALITE" ;;
   zte_f7005mv3)          HOSTNAME_MODEL="F7005MV3" ;;
   zte_f7005tv3)          HOSTNAME_MODEL="F7005TV3" ;;

@@ -4,7 +4,7 @@
 
 - **上游源码**：[fxfall/ZWRT](https://github.com/fxfall/ZWRT)（ImmortalWrt `v25.12.1` + Linux 7.3，默认拉取 `master` 分支，可手动切换 `next` / `nnp`）
 - 本仓库**只保存编译配置、脚本与工作流**；编译时从云端拉取上游源码，源码树结构保持不变。
-- **SG679Z 适配**：上游没有 STAR SG679Z（ZX279133），本仓库通过 `patches/` 注入两份 drop-in 文件（DTS + `boards/community/star_sg679z.mk`），无需改动上游源码树。分区、LED/按键、RTL8226 PHY 与已验证的 ZWRT U-Boot `sg679z.h` 及原厂 `stock_fdt.dts` 一致；`&nand` 并口（boot-mode=1）为主路径，`&spifc`（boot-mode=3）为同源分区镜像。
+- **SG679Z / FG659Z 适配**：上游没有 STAR SG679Z 与 Ruijie FG659Z（均为 ZX279133），本仓库通过 `patches/` 注入 drop-in 文件（DTS + `boards/community/*.mk` + `platform.sh` 升级分支），无需改动上游源码树。两机均采用 SG659HZ 式 230 MiB `ubiconcat0/1/2` 拼接 UBI 与 6 MiB LZMA FIT kernel，与已验证的 ZWRT U-Boot `sg679z.h` / `fg659z.h` ZWPT 契约一致；`&nand` 并口（boot-mode=1）为主路径，`&spifc`（boot-mode=3）为同源分区镜像。
 
 ## 支持机型
 
@@ -22,7 +22,8 @@ Target 为 `zte`，subtarget 由 `scripts/detect-subtarget.sh` 按上游分支�
 | `skyworth_sk-d847n` | `skyworth_sk-d847n` | Skyworth SK-D847N | sysupgrade.bin + initramfs.itb |
 | `skyworth_sk-d849l` | `skyworth_sk-d849l` | Skyworth SK-D849L | sysupgrade.bin + initramfs.itb |
 | `star_sg651h` | `star_sg651h` | STAR SG651H | sysupgrade.bin + initramfs.itb |
-| `star_sg679z` | `star_sg679z` | STAR SG679Z（SW 本仓库适配） | sysupgrade.bin + initramfs.itb |
+| `star_sg679z` | `star_sg679z` | STAR SG679Z（本仓库适配，230 MiB concat UBI） | sysupgrade.bin + initramfs.itb |
+| `ruijie_fg659z` | `ruijie_fg659z` | Ruijie FG659Z（本仓库适配，230 MiB concat UBI） | sysupgrade.bin + initramfs.itb |
 | `star_sg659hz` | `star_sg659hz` | STAR SG659HZ | 仅 initramfs.itb |
 | `zte_f7015mv3` | `zte_f7015mv3` | ZTE ZXHN F7015MV3 | sysupgrade.bin + initramfs.itb |
 | `zte_f7615mv3` | `zte_f7615mv3` | ZTE ZXHN F7615MV3 | sysupgrade.bin + initramfs.itb |
@@ -59,7 +60,7 @@ Target 为 `zte`，subtarget 由 `scripts/detect-subtarget.sh` 按上游分支�
 在 Actions 页面选择 **Build ZWRT Firmware** → **Run workflow**：
 
 - **勾选多个机型**：`Run workflow` 表单里的 `☑ ...` 勾选框可任意多选（15 个常用机型各一个）。只要勾了任意一个，就只编译勾中的机型，`device` 单选被忽略；一个都不勾时按 `device` 单选走。默认同时最多 8 个并发（每个任务使用独立 runner，公开仓库并发额度足够）。
-- `device`：机型单选下拉，包含全部 39 个机型；`all` 表示全部（未勾选任何 `☑` 机型时生效）
+- `device`：机型单选下拉，包含全部 40 个机型；`all` 表示全部（未勾选任何 `☑` 机型时生效）
 - `upstream_ref`：上游分支，可选 `next`（默认）/ `master`（停更分支，仅用于复现旧固件）
 - `plugins`：可选插件（`none` / `common` / `all` / 空格分隔的包名）
 - `scope`：`firmware` 正常出包；`toolchain-only` 仅预热缓存
