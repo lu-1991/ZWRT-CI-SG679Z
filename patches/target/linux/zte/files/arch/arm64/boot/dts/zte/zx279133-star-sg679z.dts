@@ -6,11 +6,12 @@
  * SG679Z DTB (stock_fdt.dts, "SG659 V1.0") AND against the ZWRT U-Boot
  * ZWPT partition contract (sg679z.h, 2026.10-g0a9fa05) that the WebUI
  * recovery (/flash-combo) actually flashes to:
- *   kernel 6M @ 0x00200000, kernel1 6M @ 0x00800000, usercfg 9M @ 0x00e00000,
- *   rootfs 54M @ 0x01b00000 (UBI, rootfs volume), rootfs1 54M @ 0x05100000.
- * The 224 MiB two-span ubiconcat was dropped: the U-Boot ZWPT default table
- * has no ubi-part0/1 names, so flash_job_start_combo() writes the SquashFS
- * as one UBI image into the single "rootfs" ZWPT partition.
+ *   kernel 6M @ 0x00200000, ubiconcat0 6M @ 0x00800000,
+ *   ubiconcat1 140M @ 0x01b00000, ubiconcat2 84M @ 0x0aa00000.
+ * The three ubiconcat spans are concatenated by "mtd-concat" into a shared
+ * 230 MiB "ubi" MTD (0x0e600000, linux,ubi) holding ubi0:rootfs and
+ * ubi0:rootfs_data, matching the ZWRT U-Boot flash_job_start_combo()
+ * has_concat branch (which creates both volumes with autoresize).
  *  - 256 MiB Denali parallel NAND (Spansion 01:da:00:95:46, 4-bit/512B ECC)
  *    as the boot-mode=1 primary path (&nand), plus an identical &spifc
  *    partition twin for boot-mode=3 SPI-NAND hardware
@@ -181,10 +182,55 @@
 	/*
 	 * Boot-mode gated via zxic,boot-ctrl (0x10e10170 [1:0]):
 	 * 1 = Parallel Denali NAND (&nand), 3 = SPI-NAND (&spifc).
-	 * No mtd-concat node: the ZWRT U-Boot WebUI flashes the SquashFS as
-	 * a single UBI image into the one 54 MiB "rootfs" partition, which
-	 * Linux attaches directly via compatible = "linux,ubi".
+	 * Both branches concat ubiconcat0/1/2 into the shared 230 MiB "ubi"
+	 * MTD (linux,ubi: ubi0:rootfs + ubi0:rootfs_data), matching the
+	 * ZWRT U-Boot ZWPT table and its has_concat recovery branch.
 	 */
+	/*
+	 * Boot-mode gated concat of the reclaimed NAND spans into the shared
+	 * "ubi" MTD (linux,ubi: ubi0:rootfs + ubi0:rootfs_data):
+	 *   ubiconcat0  @0x00800000   6 MiB (OEM kernel1/B slot)
+	 *   ubiconcat1  @0x01b00000 140 MiB (rootfs0/1 + framework0/1)
+	 *   ubiconcat2  @0x0aa00000  84 MiB (apps + fpga)
+	 *   total       0x0e600000 = 230 MiB
+	 */
+	ubi-concat-nand {
+		compatible = "mtd-concat";
+		zte,boot-mode-mask = <0x3>;
+		zte,boot-mode-match = <0x1>;
+		devices = <&nand_ubiconcat0 &nand_ubiconcat1 &nand_ubiconcat2>;
+
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			partition@0 {
+				compatible = "linux,ubi";
+				label = "ubi";
+				reg = <0x00000000 0x0e600000>;
+			};
+		};
+	};
+
+	ubi-concat-spi {
+		compatible = "mtd-concat";
+		zte,boot-mode-mask = <0x3>;
+		zte,boot-mode-match = <0x3>;
+		devices = <&spi_ubiconcat0 &spi_ubiconcat1 &spi_ubiconcat2>;
+
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			partition@0 {
+				compatible = "linux,ubi";
+				label = "ubi";
+				reg = <0x00000000 0x0e600000>;
+			};
+		};
+	};
 };
 
 &mdio1 {
@@ -231,8 +277,9 @@
  * by ZWRT U-Boot.  Partitions follow the ZWRT U-Boot ZWPT default table
  * (sg679z.h BOARD_USER_PART_ITEMS / BOARD_RO_PART_ITEMS) so that the WebUI
  * recovery /flash-combo target names and offsets match this DTS 1:1:
- * kernel 6M + kernel1 6M spare slots, usercfg 9M, rootfs 54M UBI
- * (WebUI /flash-combo writes the SquashFS UBI here), rootfs1 54M spare.
+ * kernel 6M (raw LZMA FIT) + ubiconcat0 6M (OEM kernel1) +
+ * ubiconcat1 140M (rootfs0/1 + framework0/1) +
+ * ubiconcat2 84M (apps + fpga), concatenated into 230 MiB shared "ubi".
  */
 &nand {
 	zte,boot-mode-mask = <0x3>;
@@ -268,9 +315,9 @@
 				reg = <0x00200000 0x00600000>;
 			};
 
-			/* OEM kernel1 (6M): ZWPT "kernel1" spare boot slot. */
-			partition@800000 {
-				label = "kernel1";
+			/* OEM kernel1 (6M): ZWPT "ubiconcat0" (first UBI span). */
+			nand_ubiconcat0: partition@800000 {
+				label = "ubiconcat0";
 				reg = <0x00800000 0x00600000>;
 			};
 
@@ -292,32 +339,16 @@
 				read-only;
 			};
 
-			/*
-			 * ZWPT "rootfs" (54M): WebUI /flash-combo UBI target.
-			 * Attached directly by Linux, no mtd-concat needed.
-			 */
-			partition@1b00000 {
-				compatible = "linux,ubi";
-				label = "rootfs";
-				reg = <0x01b00000 0x03600000>;
+			/* ZWPT "ubiconcat1" (140M): OEM rootfs0/1 + framework0/1. */
+			nand_ubiconcat1: partition@1b00000 {
+				label = "ubiconcat1";
+				reg = <0x01b00000 0x08c00000>;
 			};
 
-			/* ZWPT "rootfs1" (54M): raw spare rootfs slot. */
-			partition@5100000 {
-				label = "rootfs1";
-				reg = <0x05100000 0x03600000>;
-			};
-
-			partition@8700000 {
-				label = "framework0";
-				reg = <0x08700000 0x01000000>;
-				read-only;
-			};
-
-			partition@9700000 {
-				label = "framework1";
-				reg = <0x09700000 0x01000000>;
-				read-only;
+			/* ZWPT "ubiconcat2" (84M): OEM apps + fpga. */
+			nand_ubiconcat2: partition@aa00000 {
+				label = "ubiconcat2";
+				reg = <0x0aa00000 0x05400000>;
 			};
 
 			partition@fe00000 {
@@ -373,8 +404,8 @@
 				reg = <0x00200000 0x00600000>;
 			};
 
-			partition@800000 {
-				label = "kernel1";
+			spi_ubiconcat0: partition@800000 {
+				label = "ubiconcat0";
 				reg = <0x00800000 0x00600000>;
 			};
 
@@ -396,27 +427,14 @@
 				read-only;
 			};
 
-			partition@1b00000 {
-				compatible = "linux,ubi";
-				label = "rootfs";
-				reg = <0x01b00000 0x03600000>;
+			spi_ubiconcat1: partition@1b00000 {
+				label = "ubiconcat1";
+				reg = <0x01b00000 0x08c00000>;
 			};
 
-			partition@5100000 {
-				label = "rootfs1";
-				reg = <0x05100000 0x03600000>;
-			};
-
-			partition@8700000 {
-				label = "framework0";
-				reg = <0x08700000 0x01000000>;
-				read-only;
-			};
-
-			partition@9700000 {
-				label = "framework1";
-				reg = <0x09700000 0x01000000>;
-				read-only;
+			spi_ubiconcat2: partition@aa00000 {
+				label = "ubiconcat2";
+				reg = <0x0aa00000 0x05400000>;
 			};
 
 			partition@fe00000 {

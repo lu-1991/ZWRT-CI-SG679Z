@@ -983,9 +983,9 @@ zte_dual_ubi_do_upgrade() {
 	fi
 	rm -f "$ktmp"
 
-	v "Detaching rootfs UBI on mtd${rmtd}..."
+	v "Detaching concat UBI on mtd${rmtd}..."
 	if ! zte_dual_ubi_detach_mtd "$rmtd"; then
-		v "failed to detach rootfs UBI on mtd${rmtd}"
+		v "failed to detach concat UBI on mtd${rmtd}"
 		return 1
 	fi
 
@@ -1036,11 +1036,11 @@ zte_dual_ubi_do_upgrade() {
 	fi
 }
 
-# SG679Z (ZWRT U-Boot ZWPT layout): raw 6 MiB FIT "kernel" MTD + 54 MiB
-# single "rootfs" MTD (compatible = "linux,ubi"), with no "ubi" concat
-# partition and no dedicated "rootfs_data" MTD.  The sysupgrade-tar carries a
-# pure LZMA FIT "kernel" and a SquashFS "root" ("hsqs"): flash the FIT raw to
-# kernel, ubiformat rootfs with rootfs + autoresize rootfs_data volumes so the
+# SG679Z (ZWRT U-Boot ZWPT layout): raw 6 MiB FIT "kernel" MTD + 230 MiB
+# "ubi" MTD concatenated from ubiconcat0/1/2 (compatible = "linux,ubi"),
+# with no dedicated "rootfs_data" MTD.  The sysupgrade-tar carries a pure
+# LZMA FIT "kernel" and a SquashFS "root" ("hsqs"): flash the FIT raw to
+# kernel, ubiformat ubi with rootfs + autoresize rootfs_data volumes so the
 # UBIFS /overlay persists across reboots.
 zte_sg679z_check_image() {
 	local img="$1"
@@ -1052,13 +1052,13 @@ zte_sg679z_check_image() {
 	fi
 
 	kmtd="$(find_mtd_index kernel)"
-	rmtd="$(find_mtd_index rootfs)"
+	rmtd="$(find_mtd_index ubi)"
 	if [ -z "$kmtd" ] || [ -z "$rmtd" ]; then
-		v "SG679Z kernel/rootfs MTD partitions not found"
+		v "SG679Z kernel/ubi MTD partitions not found"
 		return 1
 	fi
 	if ! zte_mtd_is_writeable "$kmtd" || ! zte_mtd_is_writeable "$rmtd"; then
-		v "flash upgrade disabled: kernel or rootfs MTD partition is read-only"
+		v "flash upgrade disabled: kernel or ubi MTD partition is read-only"
 		return 1
 	fi
 
@@ -1106,7 +1106,7 @@ zte_sg679z_check_image() {
 	if [ -r "/sys/class/mtd/mtd${rmtd}/size" ]; then
 		rpart_sz="$(cat "/sys/class/mtd/mtd${rmtd}/size" 2>/dev/null)"
 		if [ -n "$rpart_sz" ] && [ "$((rsz))" -gt "$((rpart_sz))" ]; then
-			v "rootfs ($rsz bytes) exceeds rootfs partition ($rpart_sz bytes)"
+			v "rootfs ($rsz bytes) exceeds ubi partition ($rpart_sz bytes)"
 			return 1
 		fi
 	fi
@@ -1125,7 +1125,7 @@ zte_sg679z_do_upgrade() {
 	}
 
 	kmtd="$(find_mtd_index kernel)"
-	rmtd="$(find_mtd_index rootfs)"
+	rmtd="$(find_mtd_index ubi)"
 	kdev="/dev/mtd${kmtd}"
 	rdev="/dev/mtd${rmtd}"
 	[ -c "$kdev" ] && [ -c "$rdev" ] || {
@@ -1180,7 +1180,7 @@ zte_sg679z_do_upgrade() {
 	ubiattach -m "$rmtd" >/dev/null 2>&1 || true
 	ubidev="$(zte_find_ubi "$rmtd")"
 	if [ -z "$ubidev" ]; then
-		v "failed to attach UBI on mtd${rmtd}"
+		v "failed to attach concat UBI on mtd${rmtd}"
 		return 1
 	fi
 	if ! ubimkvol "/dev/$ubidev" -N rootfs -s "$((rsz))"; then
